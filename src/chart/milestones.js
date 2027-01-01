@@ -11,7 +11,8 @@ function calculateMilestoneStep(totalStars) {
 
 function formatMilestoneLabel(starCount) {
   if (starCount >= 1_000_000) {
-    return `\u2605 ${Math.floor(starCount / 1_000_000)}M`;
+    const millions = starCount / 1_000_000;
+    return `\u2605 ${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
   }
   if (starCount >= 1_000) {
     const thousands = starCount / 1_000;
@@ -30,7 +31,7 @@ function extractMilestones(counts) {
     for (let index = 0; index < counts.length; index++) {
       if (counts[index] >= threshold && !seenThresholds.has(threshold)) {
         seenThresholds.add(threshold);
-        result.push({ index, label: formatMilestoneLabel(threshold) });
+        result.push({ index, threshold, label: formatMilestoneLabel(threshold) });
         break;
       }
     }

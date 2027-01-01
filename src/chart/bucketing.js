@@ -32,26 +32,42 @@ function parseUtcDate(dateString) {
   return new Date(`${dateString}T00:00:00Z`);
 }
 
-function formatRelativeTimeLabel(entryDate, firstDate) {
-  const bucketDate = parseUtcDate(entryDate);
-  const elapsedDays = Math.round((bucketDate - firstDate) / 86400000);
-  
-  if (elapsedDays < 1) return 'Start';
-  if (elapsedDays < 30) return elapsedDays === 1 ? '1 day' : `${elapsedDays} days`;
-  
-  const elapsedMonths = Math.round(elapsedDays / 30.44);
-  return elapsedMonths === 1 ? '1 month' : `${elapsedMonths} months`;
+function computeRecentDelta30d(validHistory) {
+  if (validHistory.length < 2) return null;
+
+  const latest = validHistory[validHistory.length - 1];
+  const latestMs = parseUtcDate(latest.date).getTime();
+  const targetMs = latestMs - 30 * 86400000;
+
+  let reference = null;
+  for (const entry of validHistory) {
+    if (parseUtcDate(entry.date).getTime() <= targetMs) {
+      reference = entry;
+    } else {
+      break;
+    }
+  }
+
+  if (!reference) return null;
+
+  const gapDays = Math.round((latestMs - parseUtcDate(reference.date).getTime()) / 86400000);
+  if (gapDays > 45) return null;
+
+  return latest.cumulative - reference.cumulative;
 }
 
 function aggregateIntoBuckets(history) {
   if (!history.length) {
-    return { counts: [], labels: [], timestamps: [] };
+    return { counts: [], timestamps: [], firstDate: null, lastDate: null, delta30d: null };
   }
   
   const currentDateString = new Date().toISOString().split('T')[0];
-  const validHistory = history.filter((entry) => entry.date <= currentDateString);
+  const validHistory = history
+    .filter((entry) => entry.date <= currentDateString)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.cumulative - b.cumulative));
+
   if (!validHistory.length) {
-    return { counts: [], labels: [], timestamps: [] };
+    return { counts: [], timestamps: [], firstDate: null, lastDate: null, delta30d: null };
   }
   
   const bucketType = determineBucketType(validHistory);
@@ -72,18 +88,22 @@ function aggregateIntoBuckets(history) {
   
   const sortedBucketKeys = Object.keys(bucketMap).sort();
   if (!sortedBucketKeys.length) {
-    return { counts: [], labels: [], timestamps: [] };
+    return { counts: [], timestamps: [], firstDate: null, lastDate: null, delta30d: null };
   }
-  
-  const firstDate = parseUtcDate(bucketMap[sortedBucketKeys[0]].date);
+
+  const firstDate = bucketMap[sortedBucketKeys[0]].date;
+  const lastDate = bucketMap[sortedBucketKeys[sortedBucketKeys.length - 1]].date;
   
   return {
     counts: sortedBucketKeys.map((key) => bucketMap[key].count),
-    labels: sortedBucketKeys.map((key) => formatRelativeTimeLabel(bucketMap[key].date, firstDate)),
     timestamps: sortedBucketKeys.map((key) => parseUtcDate(bucketMap[key].date).getTime()),
+    firstDate,
+    lastDate,
+    delta30d: computeRecentDelta30d(validHistory),
   };
 }
 
 module.exports = {
   aggregateIntoBuckets,
+  parseUtcDate,
 };
