@@ -5,9 +5,19 @@
       "maxDuration": 30
     }
   },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/stars"
+    },
+    {
+      "source": "/:owner/:repo",
+      "destination": "/api/stars?repo=:owner/:repo"
+    }
+  ],
   "headers": [
     {
-      "source": "/api/stars",
+      "source": "/(.*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" }
       ]

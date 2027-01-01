@@ -15,7 +15,7 @@ module.exports = async function handler(req, res) {
     return res
       .status(400)
       .setHeader('Content-Type', 'text/plain')
-      .send('Usage: /api/stars?repo=owner/reponame&theme=light|dark');
+      .send('Usage: /owner/repo?theme=light|dark (or /?repo=owner/repo&theme=light|dark)');
   }
 
   const [owner, repo] = parts;
