@@ -15,7 +15,7 @@ const SVG_HEIGHT = 400;
 const PADDING_LEFT = 56;
 const PADDING_RIGHT = 32;
 const PADDING_TOP = 80;
-const PADDING_BOTTOM = 58;
+const PADDING_BOTTOM = 42;
 const CHART_WIDTH = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
 const CHART_HEIGHT = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
 const HEADER_PADDING_X = 24;
@@ -63,7 +63,6 @@ function generateSvgStart(repoLabel, totalStars) {
 function generateSvgStyles(theme, pathLength) {
   return `<style>
   .ax{font:11px ${FONT_FAMILY};fill:${theme.axisText}}
-  .ax-title{font:600 11px ${FONT_FAMILY};fill:${theme.mutedText};letter-spacing:0.03em}
   .ti{font:700 15px ${FONT_FAMILY};fill:${theme.titleText}}
   .st{font:700 17px ${FONT_FAMILY};fill:${theme.titleText}}
   .sub{font:11.5px ${FONT_FAMILY};fill:${theme.mutedText}}
@@ -140,15 +139,12 @@ function buildCalendarXTicks(minTime, maxTime) {
     return {
       majorTicks: [{ x: PADDING_LEFT + CHART_WIDTH / 2, label: `${formatMonthDay(d)}, ${d.getUTCFullYear()}`, anchor: 'middle', verticalGuide: false }],
       minorTicks: [],
-      axisTitle: 'Date',
     };
   }
 
   const startDate = new Date(minTime);
   const endDate = new Date(maxTime);
   const spanDays = timeRange / 86400000;
-  const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
-  const axisTitle = sameYear ? `Date (${endDate.getUTCFullYear()})` : 'Date';
 
   let majorTimestamps;
   let minorTimestamps = [];
@@ -213,7 +209,7 @@ function buildCalendarXTicks(minTime, maxTime) {
     .map((ts) => PADDING_LEFT + ((ts - minTime) / timeRange) * CHART_WIDTH)
     .filter((mx) => majorTicks.every((mt) => Math.abs(mt.x - mx) >= 14));
 
-  return { majorTicks, minorTicks, axisTitle };
+  return { majorTicks, minorTicks };
 }
 
 function generateGridAndAxes(theme, yTicks, xAxis, calculateYCoordinate) {
@@ -261,10 +257,6 @@ function generateGridAndAxes(theme, yTicks, xAxis, calculateYCoordinate) {
       `<text x="${xCoord}" y="${baselineY + 20}" text-anchor="${tick.anchor}" class="ax">${escapeXml(tick.label)}</text>`
     );
   }
-
-  elements.push(
-    `<text x="${(PADDING_LEFT + CHART_WIDTH / 2).toFixed(1)}" y="${baselineY + 41}" text-anchor="middle" class="ax-title">${escapeXml(xAxis.axisTitle)}</text>`
-  );
 
   return elements.join('\n');
 }
