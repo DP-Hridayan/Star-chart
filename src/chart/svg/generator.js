@@ -15,13 +15,13 @@ const SVG_HEIGHT = 400;
 const PADDING_LEFT = 56;
 const PADDING_RIGHT = 32;
 const PADDING_TOP = 80;
-const PADDING_BOTTOM = 44;
+const PADDING_BOTTOM = 58;
 const CHART_WIDTH = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
 const CHART_HEIGHT = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
 const HEADER_PADDING_X = 24;
 const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MIN_X_TICK_GAP = 72;
+const MIN_X_TICK_GAP = 78;
 
 function formatMonthYear(dateObj, shortYear = true) {
   const month = MONTH_NAMES[dateObj.getUTCMonth()];
@@ -63,6 +63,7 @@ function generateSvgStart(repoLabel, totalStars) {
 function generateSvgStyles(theme, pathLength) {
   return `<style>
   .ax{font:11px ${FONT_FAMILY};fill:${theme.axisText}}
+  .ax-title{font:600 11px ${FONT_FAMILY};fill:${theme.mutedText};letter-spacing:0.03em}
   .ti{font:700 15px ${FONT_FAMILY};fill:${theme.titleText}}
   .st{font:700 17px ${FONT_FAMILY};fill:${theme.titleText}}
   .sub{font:11.5px ${FONT_FAMILY};fill:${theme.mutedText}}
@@ -111,70 +112,122 @@ function generateHeader(theme, repoLabel, totalStars, firstDate, lastDate, delta
   return parts.join('\n');
 }
 
+function addUtcMonths(year, month, offsetMonths) {
+  return Date.UTC(year, month + offsetMonths, 1);
+}
+
+function generateAlignedMonthTicks(minTime, maxTime, stepMonths) {
+  const startDate = new Date(minTime);
+  const startYear = startDate.getUTCFullYear();
+  const startMonth = startDate.getUTCMonth();
+  const firstAlignedMonth = Math.floor(startMonth / stepMonths) * stepMonths + stepMonths;
+
+  const ticks = [];
+  for (let offset = firstAlignedMonth; ; offset += stepMonths) {
+    const ts = addUtcMonths(startYear, 0, offset);
+    if (ts >= maxTime) break;
+    if (ts > minTime) {
+      ticks.push(ts);
+    }
+  }
+  return ticks;
+}
+
 function buildCalendarXTicks(minTime, maxTime) {
   const timeRange = maxTime - minTime;
   if (timeRange <= 0) {
     const d = new Date(minTime);
-    return [{ x: PADDING_LEFT + CHART_WIDTH / 2, label: formatMonthDay(d), anchor: 'middle' }];
+    return {
+      majorTicks: [{ x: PADDING_LEFT + CHART_WIDTH / 2, label: `${formatMonthDay(d)}, ${d.getUTCFullYear()}`, anchor: 'middle', verticalGuide: false }],
+      minorTicks: [],
+      axisTitle: 'Date',
+    };
   }
 
+  const startDate = new Date(minTime);
+  const endDate = new Date(maxTime);
   const spanDays = timeRange / 86400000;
-  const formatTick = spanDays < 120 ? formatMonthDay : (d) => formatMonthYear(d, true);
+  const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
+  const axisTitle = sameYear ? `Date (${endDate.getUTCFullYear()})` : 'Date';
 
-  let targetTimestamps;
-  if (spanDays >= 700) {
-    // Use clean yearly markers when span is ~2+ years, anchored at start & end
-    const startYear = new Date(minTime).getUTCFullYear();
-    const endYear = new Date(maxTime).getUTCFullYear();
-    const intermediates = [];
-    for (let y = startYear + 1; y <= endYear; y++) {
-      const jan1 = Date.UTC(y, 0, 1);
-      if (jan1 > minTime && jan1 < maxTime) {
-        intermediates.push(jan1);
-      }
+  let majorTimestamps;
+  let minorTimestamps = [];
+  let formatTick;
+
+  if (spanDays >= 180) {
+    formatTick = (d) => formatMonthYear(d, false);
+    let majorStepMonths;
+    let minorStepMonths;
+
+    if (spanDays < 550) {
+      majorStepMonths = 3;
+      minorStepMonths = 1;
+    } else if (spanDays < 1400) {
+      majorStepMonths = 6;
+      minorStepMonths = 3;
+    } else if (spanDays < 2600) {
+      majorStepMonths = 12;
+      minorStepMonths = 6;
+    } else {
+      majorStepMonths = Math.max(24, Math.ceil((spanDays / 365.25) / 5) * 12);
+      minorStepMonths = majorStepMonths / 2;
     }
-    const maxIntermediates = 3;
-    const step = Math.max(1, Math.ceil(intermediates.length / maxIntermediates));
-    targetTimestamps = [minTime];
-    for (let i = 0; i < intermediates.length; i += step) {
-      targetTimestamps.push(intermediates[i]);
-    }
-    targetTimestamps.push(maxTime);
+
+    majorTimestamps = [minTime, ...generateAlignedMonthTicks(minTime, maxTime, majorStepMonths), maxTime];
+    minorTimestamps = generateAlignedMonthTicks(minTime, maxTime, minorStepMonths);
   } else {
-    const tickCount = spanDays < 14 ? 2 : 4;
-    targetTimestamps = Array.from({ length: tickCount }, (_, i) => minTime + (timeRange * i) / (tickCount - 1));
+    formatTick = formatMonthDay;
+    const tickCount = spanDays < 7 ? 2 : spanDays < 25 ? 4 : 5;
+    majorTimestamps = Array.from({ length: tickCount }, (_, i) => minTime + (timeRange * i) / (tickCount - 1));
+    for (let i = 0; i < majorTimestamps.length - 1; i++) {
+      minorTimestamps.push((majorTimestamps[i] + majorTimestamps[i + 1]) / 2);
+    }
   }
 
-  const ticks = [];
-  for (let i = 0; i < targetTimestamps.length; i++) {
-    const ts = targetTimestamps[i];
+  const majorTicks = [];
+  for (let i = 0; i < majorTimestamps.length; i++) {
+    const ts = majorTimestamps[i];
     const x = PADDING_LEFT + ((ts - minTime) / timeRange) * CHART_WIDTH;
     const isFirst = i === 0;
-    const isLast = i === targetTimestamps.length - 1;
+    const isLast = i === majorTimestamps.length - 1;
     const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle';
-    const label = formatTick(new Date(ts));
+    const d = new Date(ts);
+    const label = formatTick(d);
+    const verticalGuide = !isFirst && !isLast && spanDays >= 180 && d.getUTCMonth() === 0;
 
     if (!isFirst && !isLast) {
-      const prevX = ticks[ticks.length - 1].x;
+      const prevX = majorTicks[majorTicks.length - 1].x;
       if (x - prevX < MIN_X_TICK_GAP || (PADDING_LEFT + CHART_WIDTH) - x < MIN_X_TICK_GAP) {
         continue;
       }
     }
-    ticks.push({ x, label, anchor });
+    majorTicks.push({ x, label, anchor, verticalGuide });
   }
 
-  // Ensure last label doesn't crowd the first label
-  if (ticks.length === 2 && ticks[1].label === ticks[0].label) {
-    ticks[0].label = formatMonthDay(new Date(minTime));
-    ticks[1].label = formatMonthDay(new Date(maxTime));
+  if (majorTicks.length === 2 && majorTicks[1].label === majorTicks[0].label) {
+    majorTicks[0].label = formatMonthDay(startDate);
+    majorTicks[1].label = formatMonthDay(endDate);
   }
 
-  return ticks;
+  const minorTicks = minorTimestamps
+    .map((ts) => PADDING_LEFT + ((ts - minTime) / timeRange) * CHART_WIDTH)
+    .filter((mx) => majorTicks.every((mt) => Math.abs(mt.x - mx) >= 14));
+
+  return { majorTicks, minorTicks, axisTitle };
 }
 
-function generateGridAndAxes(theme, yTicks, xTicks, calculateYCoordinate) {
+function generateGridAndAxes(theme, yTicks, xAxis, calculateYCoordinate) {
   const elements = [];
   const baselineY = PADDING_TOP + CHART_HEIGHT;
+
+  for (const tick of xAxis.majorTicks) {
+    if (tick.verticalGuide) {
+      const xCoord = tick.x.toFixed(1);
+      elements.push(
+        `<line x1="${xCoord}" y1="${PADDING_TOP}" x2="${xCoord}" y2="${baselineY}" stroke="${theme.grid}" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>`
+      );
+    }
+  }
 
   for (const value of yTicks) {
     const yCoord = calculateYCoordinate(value).toFixed(1);
@@ -192,15 +245,26 @@ function generateGridAndAxes(theme, yTicks, xTicks, calculateYCoordinate) {
     `<line x1="${PADDING_LEFT}" y1="${baselineY}" x2="${PADDING_LEFT + CHART_WIDTH}" y2="${baselineY}" stroke="${theme.axis}" stroke-width="1.2"/>`
   );
 
-  for (const tick of xTicks) {
-    const xCoord = tick.x.toFixed(1);
+  for (const mx of xAxis.minorTicks) {
+    const xCoord = mx.toFixed(1);
     elements.push(
-      `<line x1="${xCoord}" y1="${baselineY}" x2="${xCoord}" y2="${baselineY + 4}" stroke="${theme.axis}" stroke-width="1.2"/>`
-    );
-    elements.push(
-      `<text x="${xCoord}" y="${baselineY + 19}" text-anchor="${tick.anchor}" class="ax">${escapeXml(tick.label)}</text>`
+      `<line x1="${xCoord}" y1="${baselineY}" x2="${xCoord}" y2="${baselineY + 3}" stroke="${theme.axis}" stroke-width="1"/>`
     );
   }
+
+  for (const tick of xAxis.majorTicks) {
+    const xCoord = tick.x.toFixed(1);
+    elements.push(
+      `<line x1="${xCoord}" y1="${baselineY}" x2="${xCoord}" y2="${baselineY + 6}" stroke="${theme.axis}" stroke-width="1.2"/>`
+    );
+    elements.push(
+      `<text x="${xCoord}" y="${baselineY + 20}" text-anchor="${tick.anchor}" class="ax">${escapeXml(tick.label)}</text>`
+    );
+  }
+
+  elements.push(
+    `<text x="${(PADDING_LEFT + CHART_WIDTH / 2).toFixed(1)}" y="${baselineY + 41}" text-anchor="middle" class="ax-title">${escapeXml(xAxis.axisTitle)}</text>`
+  );
 
   return elements.join('\n');
 }
