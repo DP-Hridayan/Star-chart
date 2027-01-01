@@ -28,20 +28,12 @@ function formatBucketKey(dateString, bucketType) {
   return `${dateObj.getUTCFullYear()}-Q${quarter}`;
 }
 
-function parseBucketStartDate(bucketKey, bucketType) {
-  if (bucketType === 'week' || bucketType === 'month' || bucketType === 'month_year') {
-    const isoFormatString = bucketKey.length === 7 ? `${bucketKey}-01` : bucketKey;
-    return new Date(`${isoFormatString}T00:00:00Z`);
-  }
-  
-  const [year, quarterStr] = bucketKey.split('-');
-  const monthNumber = (parseInt(quarterStr[1], 10) - 1) * 3 + 1;
-  const paddedMonth = String(monthNumber).padStart(2, '0');
-  return new Date(`${year}-${paddedMonth}-01T00:00:00Z`);
+function parseUtcDate(dateString) {
+  return new Date(`${dateString}T00:00:00Z`);
 }
 
-function formatRelativeTimeLabel(bucketKey, bucketType, firstDate) {
-  const bucketDate = parseBucketStartDate(bucketKey, bucketType);
+function formatRelativeTimeLabel(entryDate, firstDate) {
+  const bucketDate = parseUtcDate(entryDate);
   const elapsedDays = Math.round((bucketDate - firstDate) / 86400000);
   
   if (elapsedDays < 1) return 'Start';
@@ -53,30 +45,42 @@ function formatRelativeTimeLabel(bucketKey, bucketType, firstDate) {
 
 function aggregateIntoBuckets(history) {
   if (!history.length) {
-    return { counts: [], labels: [] };
+    return { counts: [], labels: [], timestamps: [] };
   }
   
-  const bucketType = determineBucketType(history);
   const currentDateString = new Date().toISOString().split('T')[0];
-  const todayBucketKey = formatBucketKey(currentDateString, bucketType);
+  const validHistory = history.filter((entry) => entry.date <= currentDateString);
+  if (!validHistory.length) {
+    return { counts: [], labels: [], timestamps: [] };
+  }
+  
+  const bucketType = determineBucketType(validHistory);
   const bucketMap = {};
   
-  for (const entry of history) {
+  for (const entry of validHistory) {
     const key = formatBucketKey(entry.date, bucketType);
-    if (key > todayBucketKey) continue;
-    bucketMap[key] = Math.max(bucketMap[key] || 0, entry.cumulative);
+    const existing = bucketMap[key];
+    if (!existing) {
+      bucketMap[key] = { count: entry.cumulative, date: entry.date };
+    } else {
+      existing.count = Math.max(existing.count, entry.cumulative);
+      if (entry.date > existing.date) {
+        existing.date = entry.date;
+      }
+    }
   }
   
   const sortedBucketKeys = Object.keys(bucketMap).sort();
   if (!sortedBucketKeys.length) {
-    return { counts: [], labels: [] };
+    return { counts: [], labels: [], timestamps: [] };
   }
   
-  const firstDate = parseBucketStartDate(sortedBucketKeys[0], bucketType);
+  const firstDate = parseUtcDate(bucketMap[sortedBucketKeys[0]].date);
   
   return {
-    counts: sortedBucketKeys.map((key) => bucketMap[key]),
-    labels: sortedBucketKeys.map((key) => formatRelativeTimeLabel(key, bucketType, firstDate)),
+    counts: sortedBucketKeys.map((key) => bucketMap[key].count),
+    labels: sortedBucketKeys.map((key) => formatRelativeTimeLabel(bucketMap[key].date, firstDate)),
+    timestamps: sortedBucketKeys.map((key) => parseUtcDate(bucketMap[key].date).getTime()),
   };
 }
 

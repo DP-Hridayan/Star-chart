@@ -13,6 +13,7 @@ const CHART_WIDTH = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
 const CHART_HEIGHT = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
 const GRID_LINES_COUNT = 5;
 const MAX_X_TICKS = 3;
+const MIN_X_TICK_GAP = 65;
 
 function generateEmptyStateSvg(theme, repoLabel) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SVG_WIDTH}" height="${SVG_HEIGHT}" viewBox="0 0 ${SVG_WIDTH} ${SVG_HEIGHT}">
@@ -110,21 +111,47 @@ function calculatePathLength(xCoordinates, yCoordinates) {
   return Math.ceil(pathLength * 1.3);
 }
 
-function getXTicks(totalDataPoints) {
-  const stepX = Math.max(1, Math.ceil(totalDataPoints / MAX_X_TICKS));
-  const xTicks = [];
-  for (let i = 0; i < totalDataPoints; i += stepX) {
-    xTicks.push(i);
+function getXTicks(xCoordinates) {
+  const totalDataPoints = xCoordinates.length;
+  if (totalDataPoints <= 1) {
+    return totalDataPoints === 1 ? [0] : [];
   }
-  if (!xTicks.includes(totalDataPoints - 1)) {
-    xTicks.push(totalDataPoints - 1);
+
+  const lastIndex = totalDataPoints - 1;
+  const startX = xCoordinates[0];
+  const endX = xCoordinates[lastIndex];
+  const xTicks = [0];
+
+  for (let step = 1; step < MAX_X_TICKS; step++) {
+    const targetX = startX + ((endX - startX) * step) / MAX_X_TICKS;
+    let closestIndex = -1;
+    let closestDistance = Infinity;
+
+    for (let i = 1; i < lastIndex; i++) {
+      const distance = Math.abs(xCoordinates[i] - targetX);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestIndex = i;
+      }
+    }
+
+    if (
+      closestIndex !== -1 &&
+      !xTicks.includes(closestIndex) &&
+      xCoordinates[closestIndex] - xCoordinates[xTicks[xTicks.length - 1]] >= MIN_X_TICK_GAP &&
+      endX - xCoordinates[closestIndex] >= MIN_X_TICK_GAP
+    ) {
+      xTicks.push(closestIndex);
+    }
   }
+
+  xTicks.push(lastIndex);
   return xTicks;
 }
 
 function buildChartSvg(history, themeName, repoLabel) {
   const theme = getTheme(themeName);
-  const { counts, labels } = aggregateIntoBuckets(history);
+  const { counts, labels, timestamps } = aggregateIntoBuckets(history);
   const dataPointsCount = counts.length;
 
   if (dataPointsCount === 0) {
@@ -133,8 +160,14 @@ function buildChartSvg(history, themeName, repoLabel) {
 
   const totalStars = counts[dataPointsCount - 1];
   const yMaximum = calculateCeiling(totalStars * 1.08);
+  const minTime = timestamps[0];
+  const maxTime = timestamps[dataPointsCount - 1];
+  const timeRange = maxTime - minTime;
   
-  const calculateXCoordinate = (index) => dataPointsCount <= 1 ? PADDING_LEFT + CHART_WIDTH / 2 : PADDING_LEFT + (index / (dataPointsCount - 1)) * CHART_WIDTH;
+  const calculateXCoordinate = (index) =>
+    dataPointsCount <= 1 || timeRange <= 0
+      ? PADDING_LEFT + CHART_WIDTH / 2
+      : PADDING_LEFT + ((timestamps[index] - minTime) / timeRange) * CHART_WIDTH;
   const calculateYCoordinate = (count) => PADDING_TOP + CHART_HEIGHT - (count / yMaximum) * CHART_HEIGHT;
 
   const xCoordinates = counts.map((_, index) => calculateXCoordinate(index));
@@ -144,7 +177,7 @@ function buildChartSvg(history, themeName, repoLabel) {
   const areaPathDefinition = `${linePathDefinition} L ${xCoordinates[dataPointsCount - 1].toFixed(1)} ${(PADDING_TOP + CHART_HEIGHT).toFixed(1)} L ${xCoordinates[0].toFixed(1)} ${(PADDING_TOP + CHART_HEIGHT).toFixed(1)} Z`;
 
   const pathLength = calculatePathLength(xCoordinates, yCoordinates);
-  const xTicks = getXTicks(dataPointsCount);
+  const xTicks = getXTicks(xCoordinates);
   const yValues = Array.from({ length: GRID_LINES_COUNT + 1 }, (_, index) => Math.round((yMaximum * index) / GRID_LINES_COUNT));
   const milestones = extractMilestones(counts);
 
