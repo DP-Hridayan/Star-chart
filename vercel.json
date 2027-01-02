@@ -5,14 +5,17 @@
       "maxDuration": 30
     }
   },
+  "redirects": [
+    {
+      "source": "/DP-Hridayan/aShellYou",
+      "destination": "/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/",
       "destination": "/api/stars"
-    },
-    {
-      "source": "/:owner/:repo",
-      "destination": "/api/stars?repo=:owner/:repo"
     }
   ],
   "headers": [

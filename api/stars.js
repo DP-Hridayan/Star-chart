@@ -1,29 +1,25 @@
 const { getAllStargazers } = require('../src/github/stargazers');
 const { buildChartSvg } = require('../src/chart/svg/generator');
 
+const OWNER = 'DP-Hridayan';
+const REPO = 'aShellYou';
+const TARGET_REPO = `${OWNER}/${REPO}`;
+
 module.exports = async function handler(req, res) {
-  const token = process.env.GITHUB_TOKEN;
-  
-  if (!token) {
-    return res.status(500).setHeader('Content-Type', 'text/plain').send('GITHUB_TOKEN not configured');
-  }
-
   const repoParam = (req.query.repo || '').trim();
-  const parts = repoParam.split('/');
-  
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+  if (repoParam && repoParam.toLowerCase() !== TARGET_REPO.toLowerCase()) {
     return res
-      .status(400)
+      .status(403)
       .setHeader('Content-Type', 'text/plain')
-      .send('Usage: /owner/repo?theme=light|dark (or /?repo=owner/repo&theme=light|dark)');
+      .send(`This instance only serves ${TARGET_REPO}`);
   }
 
-  const [owner, repo] = parts;
+  const token = process.env.GITHUB_TOKEN || '';
   const theme = req.query.theme === 'dark' ? 'dark' : 'light';
 
   try {
-    const history = await getAllStargazers(owner, repo, token);
-    const svg = buildChartSvg(history, theme, `${owner}/${repo}`);
+    const history = await getAllStargazers(OWNER, REPO, token);
+    const svg = buildChartSvg(history, theme, TARGET_REPO);
 
     res
       .setHeader('Content-Type', 'image/svg+xml')

@@ -1,7 +1,7 @@
 {
   "name": "star-chart",
   "version": "1.0.0",
-  "description": "Dynamic GitHub star history chart — works for any public repo",
+  "description": "Dedicated GitHub star history chart for DP-Hridayan/aShellYou",
   "engines": {
     "node": "24.x"
   }
